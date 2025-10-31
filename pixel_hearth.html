@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Pixel Heart — Animation</title>
+  <style>
+    /* Basit reset */
+    html,body{height:100%;margin:0;background:#0b0b0f;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial}
+    .wrap{width:100%;height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column}
+    canvas{max-width:100%;height:auto;display:block}
+    .hint{position:fixed;left:12px;bottom:12px;color:#ddd;opacity:.8;font-size:13px}
+    .btn{position:fixed;right:12px;bottom:12px;background:linear-gradient(90deg,#ff6b6b,#ffd86b);border:0;padding:10px 14px;border-radius:999px;cursor:pointer;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <canvas id="c"></canvas>
+  </div>
+  <button class="btn" id="replay">Yeniden Oynat</button>
+
+  <script>
+    // Ayarlar
+    const DURATION = 3500; // ms (3.5s)
+    const PARTICLES = 1600; // piksel sayısı 
+    const PIXEL_SIZE = 4; // her 'piksel'in boyutu
+
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+
+    let W, H, DPR;
+    function resize(){
+      DPR = Math.max(1, window.devicePixelRatio || 1);
+      W = Math.floor(window.innerWidth * 0.9);
+      H = Math.floor(window.innerHeight * 0.85);
+      canvas.width = W * DPR;
+      canvas.height = H * DPR;
+      canvas.style.width = W + 'px';
+      canvas.style.height = H + 'px';
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Parametrik kalp fonksiyonu (klasik parametre)
+    function heartPoint(t){
+      // t in [0, 2PI]
+      const x = 16 * Math.pow(Math.sin(t),3);
+      const y = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t);
+      return {x,y};
+    }
+
+    // Hedef koordinatları örnekle
+    function sampleHeart(n, scale, cx, cy){
+      const pts = [];
+      // örnekleme: farklı t değerleriyle çevre ve içini doldurmaya çalış
+      for(let i=0;i<n;i++){
+        // rasgele t ve r ile iç dolgu
+        const t = Math.random() * Math.PI * 2;
+        const r = Math.pow(Math.random(), 0.75); // içe doğru yoğunluk
+        const p = heartPoint(t);
+        const sx = p.x * r * scale + cx + (Math.random()-0.5)*0.6; // küçük jitter
+        const sy = -p.y * r * scale + cy + (Math.random()-0.5)*0.6;
+        pts.push({x:sx,y:sy});
+      }
+      return pts;
+    }
+
+    // Partikül sınıfı
+    class Particle{
+      constructor(x,y,tx,ty,i){
+        // başlangıç rastgele
+        this.x = x; this.y = y;
+        this.sx = x; this.sy = y;
+        this.tx = tx; this.ty = ty;
+        this.i = i;
+        this.size = PIXEL_SIZE * (0.75 + Math.random()*0.9);
+        this.delay = Math.random() * 350; // küçük gecikme
+        this.life = 0; // 0..1
+        this.rotation = Math.random()*Math.PI;
+        this.twinkle = Math.random()*1000;
+      }
+      update(t){
+        // t = ms from start
+        const tt = Math.min(Math.max((t - this.delay)/DURATION, 0), 1);
+        // ease (back/out-ish)
+        const eased = easeOutCubic(tt);
+        this.x = lerp(this.sx, this.tx, eased);
+        this.y = lerp(this.sy, this.ty, eased);
+        this.life = eased;
+      }
+      draw(now){
+        // renk gökkuşağı: her partikül indexine göre temel hue, + zamanla kayma
+        const baseHue = (this.i / PARTICLES) * 360;
+        const hue = (baseHue + (now*0.03)) % 360; // zamanla kayma
+        const alpha = 0.6 + 0.4 * this.life; // görünürlük artıyor
+
+        // glow için shadow
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rotation * (1 - this.life));
+        ctx.fillStyle = `hsla(${hue}, 100%, 60%, ${alpha})`;
+        ctx.shadowColor = `hsla(${hue}, 100%, 60%, ${alpha*0.9})`;
+        ctx.shadowBlur = 8 * (0.4 + this.life);
+        // küçük twinkle - boyut hafif salınım
+        const psize = this.size * (0.85 + 0.15 * Math.sin((now+this.twinkle)/150));
+        ctx.fillRect(-psize/2, -psize/2, psize, psize);
+        ctx.restore();
+      }
+    }
+
+    // Yardımcılar
+    function lerp(a,b,t){return a + (b-a)*t}
+    function easeOutCubic(t){return 1 - Math.pow(1-t,3)}
+
+    // Partikülleri hazırla
+    let particles = [];
+    function buildParticles(){
+      particles = [];
+      // hedefleri canvas boyutuna göre belirle
+      const scale = Math.min(W,H) / 40; // ayar, kalbin boyutu
+      const cx = W/2;
+      const cy = H/2 - 10;
+      const targets = sampleHeart(PARTICLES, scale, cx, cy);
+
+      for(let i=0;i<PARTICLES;i++){
+        // başlangıç pozisyon: kenarlardan/rasgele
+        const startX = Math.random()*W;
+        const startY = Math.random()*H;
+        const t = targets[i%targets.length];
+        const p = new Particle(startX,startY,t.x,t.y,i);
+        particles.push(p);
+      }
+    }
+
+    let startTime = null;
+    let running = false;
+
+    function animate(ts){
+      if(!startTime) startTime = ts;
+      const elapsed = ts - startTime;
+
+      // temizle
+      ctx.clearRect(0,0,W,H);
+
+      // arka plan hafif gradient
+      const g = ctx.createLinearGradient(0,0,0,H);
+      g.addColorStop(0, 'rgba(8,8,12,1)');
+      g.addColorStop(1, 'rgba(2,2,6,1)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0,0,W,H);
+
+      // hafif parlak glow center
+      const rg = ctx.createRadialGradient(W/2,H/2,10,W/2,H/2,Math.min(W,H)/1.2);
+      rg.addColorStop(0, 'rgba(255,255,255,0.03)');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(0,0,W,H);
+
+      // güncel zaman
+      const now = performance.now();
+
+      // güncelle ve çiz
+      for(const part of particles){
+        part.update(elapsed);
+        part.draw(now);
+      }
+
+      // efekt: kalbin kenarını hafifçe çiz (silhouette)
+      if(elapsed > DURATION * 0.6){
+        drawHeartOutline(0.85);
+      }
+
+      if(elapsed < DURATION + 800){
+        requestAnimationFrame(animate);
+      } else {
+        running = false;
+      }
+    }
+
+    function drawHeartOutline(alpha){
+      ctx.save();
+      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = 0.6 * alpha;
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.shadowBlur = 18;
+      ctx.shadowColor = 'rgba(255,255,255,0.06)';
+      ctx.beginPath();
+      // çizgi için parametreli örnekleme
+      const steps = 200;
+      const scale = Math.min(W,H) / 40;
+      const cx = W/2; const cy = H/2 - 10;
+      for(let i=0;i<=steps;i++){
+        const t = (i/steps) * Math.PI * 2;
+        const p = heartPoint(t);
+        const x = p.x * scale + cx;
+        const y = -p.y * scale + cy;
+        if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Başlat
+    function start(){
+      resize();
+      buildParticles();
+      startTime = null;
+      if(!running){
+        running = true;
+        requestAnimationFrame(animate);
+      }
+    }
+
+    // İlk oynatmayı başlat
+    start();
+
+    // Yeniden başlat butonu ve tıklama ile tekrar oynat
+    document.getElementById('replay').addEventListener('click', ()=>{
+      start();
+    });
+    canvas.addEventListener('click', ()=>{
+      start();
+    });
+
+    // İyileştirmeler: odaklandığında yeniden boyutlandır
+    window.addEventListener('visibilitychange', ()=>{
+      if(document.visibilityState === 'visible' && !running) start();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Galaksi Animasyonu</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a0a2e 50%, #0a0a0a 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        .info-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 15px;
+            color: #fff;
+            font-size: 14px;
+            z-index: 100;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+
+        .info-panel h1 {
+            font-size: 24px;
+            margin-bottom: 15px;
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4, #45b7d1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .info-panel p {
+            margin: 8px 0;
+            opacity: 0.9;
+        }
+
+        .color-name {
+            font-weight: bold;
+            color: #4ecdc4;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            padding: 15px 30px;
+            border-radius: 50px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+
+        .control-btn {
+            background: linear-gradient(45deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .control-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        .control-btn:active {
+            transform: translateY(0);
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: white;
+        }
+
+        .slider {
+            width: 150px;
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.2);
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            cursor: pointer;
+            box-shadow: 0 2px 10px rgba(102, 126, 234, 0.5);
+        }
+
+        .slider::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 10px rgba(102, 126, 234, 0.5);
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 24px;
+            z-index: 1000;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .loading {
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div class="info-panel">
+        <h1>🌌 Galaksi Simülasyonu</h1>
+        <p>🖱️ Sürükle & Döndür (360°)</p>
+        <p>🔍 Scroll ile yakınlaştır</p>
+        <p>✨ Parçacık: <span id="particle-count">0</span></p>
+        <p>🎨 Renk: <span class="color-name" id="color-name">-</span></p>
+    </div>
+
+
+            <span>Hız:</span>
+            <input type="range" min="0" max="100" value="50" class="slider" id="speed-slider">
+        </div>
+        <button class="control-btn" id="color-btn">🎨 Renk Değiştir</button>
+    </div>
+
+    <div class="loading" id="loading">Galaksi oluşturuluyor...</div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Sahne, Kamera ve Renderer oluşturma
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // Kamera pozisyonu
+        camera.position.z = 50;
+
+        // Partiküler sistem parametreleri
+        const particleCount = 15000;
+        const particles = new THREE.BufferGeometry();
+        const positions = new Float32Array(particleCount * 3);
+        const colors = new Float32Array(particleCount * 3);
+        const sizes = new Float32Array(particleCount);
+
+        let colorScheme = 0;
+        const colorSchemes = [
+            {
+                name: 'Mor → Yeşil',
+                inner: { r: 0.6, g: 0.2, b: 1 },
+                mid: { r: 0.4, g: 0.6, b: 0.8 },
+                outer: { r: 0.2, g: 1, b: 0.4 }
+            },
+            {
+                name: 'Mavi → Sarı',
+                inner: { r: 0.1, g: 0.4, b: 1 },
+                mid: { r: 0.3, g: 0.7, b: 0.9 },
+                outer: { r: 1, g: 0.9, b: 0.2 }
+            },
+            {
+                name: 'Kırmızı → Pembe',
+                inner: { r: 1, g: 0.1, b: 0.1 },
+                mid: { r: 1, g: 0.3, b: 0.5 },
+                outer: { r: 1, g: 0.5, b: 0.8 }
+            },
+            {
+                name: 'Turuncu → Mor',
+                inner: { r: 1, g: 0.5, b: 0.1 },
+                mid: { r: 1, g: 0.4, b: 0.6 },
+                outer: { r: 0.7, g: 0.2, b: 1 }
+            },
+            {
+                name: 'Cyan → Magenta',
+                inner: { r: 0.2, g: 1, b: 1 },
+                mid: { r: 0.6, g: 0.6, b: 1 },
+                outer: { r: 1, g: 0.2, b: 1 }
+            },
+            {
+                name: 'Yeşil → Mavi',
+                inner: { r: 0.3, g: 1, b: 0.3 },
+                mid: { r: 0.2, g: 0.8, b: 0.7 },
+                outer: { r: 0.2, g: 0.5, b: 1 }
+            },
+            {
+                name: 'Altın → Bakır',
+                inner: { r: 1, g: 0.84, b: 0.2 },
+                mid: { r: 1, g: 0.6, b: 0.2 },
+                outer: { r: 0.8, g: 0.4, b: 0.2 }
+            },
+            {
+                name: 'Gökkuşağı',
+                inner: { r: 1, g: 0.2, b: 0.5 },
+                mid: { r: 0.7, g: 0.4, b: 1 },
+                outer: { r: 0.3, g: 0.6, b: 1 }
+            },
+            {
+                name: 'Ateş',
+                inner: { r: 1, g: 1, b: 0.3 },
+                mid: { r: 1, g: 0.5, b: 0.1 },
+                outer: { r: 1, g: 0.1, b: 0.1 }
+            },
+            {
+                name: 'Aurora',
+                inner: { r: 0.3, g: 1, b: 0.5 },
+                mid: { r: 0.2, g: 0.8, b: 1 },
+                outer: { r: 0.5, g: 0.3, b: 1 }
+            },
+            {
+                name: 'Gece Gökyüzü',
+                inner: { r: 0.05, g: 0.05, b: 0.2 },
+                mid: { r: 0.1, g: 0.2, b: 0.5 },
+                outer: { r: 0.3, g: 0.4, b: 0.8 }
+            },
+            {
+                name: 'Lavanta Tarlası',
+                inner: { r: 0.8, g: 0.6, b: 1 },
+                mid: { r: 0.6, g: 0.4, b: 0.9 },
+                outer: { r: 0.4, g: 0.2, b: 0.7 }
+            },
+            {
+                name: 'Tropikal Cennet',
+                inner: { r: 0.2, g: 1, b: 0.8 },
+                mid: { r: 0.4, g: 1, b: 0.5 },
+                outer: { r: 0.8, g: 1, b: 0.3 }
+            },
+            {
+                name: 'Gün Batımı',
+                inner: { r: 1, g: 0.9, b: 0.4 },
+                mid: { r: 1, g: 0.6, b: 0.3 },
+                outer: { r: 0.9, g: 0.3, b: 0.5 }
+            },
+            {
+                name: 'Okyanus Derinliği',
+                inner: { r: 0.0, g: 0.3, b: 0.5 },
+                mid: { r: 0.1, g: 0.5, b: 0.7 },
+                outer: { r: 0.2, g: 0.7, b: 0.9 }
+            },
+            {
+                name: 'Neon Şehir',
+                inner: { r: 1, g: 0.1, b: 0.8 },
+                mid: { r: 0.5, g: 0.1, b: 1 },
+                outer: { r: 0.1, g: 0.8, b: 1 }
+            },
+            {
+                name: 'Çikolata Karamel',
+                inner: { r: 0.4, g: 0.2, b: 0.1 },
+                mid: { r: 0.7, g: 0.4, b: 0.2 },
+                outer: { r: 1, g: 0.7, b: 0.4 }
+            },
+            {
+                name: 'Kristal Mağara',
+                inner: { r: 0.9, g: 0.9, b: 1 },
+                mid: { r: 0.6, g: 0.8, b: 1 },
+                outer: { r: 0.3, g: 0.6, b: 0.9 }
+            },
+            {
+                name: 'Volkanik',
+                inner: { r: 1, g: 0.3, b: 0.0 },
+                mid: { r: 0.8, g: 0.2, b: 0.1 },
+                outer: { r: 0.3, g: 0.1, b: 0.1 }
+            },
+            {
+                name: 'Nane Limon',
+                inner: { r: 0.5, g: 1, b: 0.5 },
+                mid: { r: 0.7, g: 1, b: 0.3 },
+                outer: { r: 0.9, g: 1, b: 0.2 }
+            },
+            {
+                name: 'Şeker Pembe',
+                inner: { r: 1, g: 0.8, b: 0.9 },
+                mid: { r: 1, g: 0.6, b: 0.8 },
+                outer: { r: 1, g: 0.4, b: 0.7 }
+            },
+            {
+                name: 'Elektrik',
+                inner: { r: 0.5, g: 0.5, b: 1 },
+                mid: { r: 0.3, g: 0.8, b: 1 },
+                outer: { r: 0.1, g: 1, b: 1 }
+            },
+            {
+                name: 'Sonbahar',
+                inner: { r: 1, g: 0.8, b: 0.2 },
+                mid: { r: 1, g: 0.5, b: 0.2 },
+                outer: { r: 0.8, g: 0.2, b: 0.1 }
+            },
+            {
+                name: 'Kuzey Işıkları',
+                inner: { r: 0.2, g: 1, b: 0.3 },
+                mid: { r: 0.3, g: 0.9, b: 0.8 },
+                outer: { r: 0.4, g: 0.6, b: 1 }
+            },
+            {
+                name: 'Galaktik Mor',
+                inner: { r: 0.8, g: 0.3, b: 1 },
+                mid: { r: 0.6, g: 0.2, b: 0.9 },
+                outer: { r: 0.4, g: 0.1, b: 0.7 }
+            },
+            {
+                name: 'Limonata',
+                inner: { r: 1, g: 1, b: 0.5 },
+                mid: { r: 1, g: 0.9, b: 0.3 },
+                outer: { r: 0.9, g: 0.8, b: 0.2 }
+            },
+            {
+                name: 'Kızıl Nebula',
+                inner: { r: 1, g: 0.2, b: 0.3 },
+                mid: { r: 0.9, g: 0.3, b: 0.5 },
+                outer: { r: 0.7, g: 0.4, b: 0.7 }
+            },
+            {
+                name: 'Buzul',
+                inner: { r: 0.7, g: 0.9, b: 1 },
+                mid: { r: 0.5, g: 0.8, b: 1 },
+                outer: { r: 0.3, g: 0.7, b: 0.9 }
+            },
+            {
+                name: 'Zümrüt',
+                inner: { r: 0.2, g: 0.8, b: 0.5 },
+                mid: { r: 0.2, g: 0.7, b: 0.4 },
+                outer: { r: 0.1, g: 0.5, b: 0.3 }
+            },
+            {
+                name: 'Pastel Rüya',
+                inner: { r: 1, g: 0.9, b: 0.9 },
+                mid: { r: 0.9, g: 0.8, b: 1 },
+                outer: { r: 0.8, g: 0.9, b: 1 }
+            },
+            {
+                name: 'Karanlık Enerji',
+                inner: { r: 0.3, g: 0.0, b: 0.5 },
+                mid: { r: 0.2, g: 0.1, b: 0.4 },
+                outer: { r: 0.1, g: 0.2, b: 0.3 }
+            },
+            {
+                name: 'Şafak',
+                inner: { r: 1, g: 0.7, b: 0.8 },
+                mid: { r: 1, g: 0.8, b: 0.6 },
+                outer: { r: 0.9, g: 0.9, b: 0.7 }
+            },
+            {
+                name: 'Neon Yeşil',
+                inner: { r: 0.5, g: 1, b: 0.2 },
+                mid: { r: 0.4, g: 0.9, b: 0.3 },
+                outer: { r: 0.3, g: 0.7, b: 0.4 }
+            },
+            {
+                name: 'Kraliyet Moru',
+                inner: { r: 0.5, g: 0.1, b: 0.8 },
+                mid: { r: 0.4, g: 0.2, b: 0.7 },
+                outer: { r: 0.3, g: 0.3, b: 0.6 }
+            },
+            {
+                name: 'Mercan Resifi',
+                inner: { r: 1, g: 0.5, b: 0.5 },
+                mid: { r: 1, g: 0.6, b: 0.4 },
+                outer: { r: 0.9, g: 0.7, b: 0.5 }
+            },
+            {
+                name: 'Yıldız Tozu',
+                inner: { r: 1, g: 1, b: 1 },
+                mid: { r: 0.9, g: 0.9, b: 1 },
+                outer: { r: 0.7, g: 0.8, b: 1 }
+            },
+            {
+                name: 'Gölge',
+                inner: { r: 0.2, g: 0.2, b: 0.3 },
+                mid: { r: 0.3, g: 0.3, b: 0.4 },
+                outer: { r: 0.4, g: 0.4, b: 0.5 }
+            },
+            {
+                name: 'Tropik Meyve',
+                inner: { r: 1, g: 0.3, b: 0.5 },
+                mid: { r: 1, g: 0.6, b: 0.2 },
+                outer: { r: 1, g: 0.9, b: 0.3 }
+            },
+            {
+                name: 'Mistik Orman',
+                inner: { r: 0.2, g: 0.5, b: 0.3 },
+                mid: { r: 0.3, g: 0.7, b: 0.5 },
+                outer: { r: 0.4, g: 0.9, b: 0.7 }
+            },
+            {
+                name: 'Plazma',
+                inner: { r: 1, g: 0.0, b: 1 },
+                mid: { r: 0.8, g: 0.2, b: 1 },
+                outer: { r: 0.5, g: 0.5, b: 1 }
+            },
+            {
+                name: 'Çöl Gün Batımı',
+                inner: { r: 1, g: 0.7, b: 0.3 },
+                mid: { r: 1, g: 0.5, b: 0.4 },
+                outer: { r: 0.8, g: 0.4, b: 0.5 }
+            }
+        ];
+
+        // Sis (Fog)  - %20 yoğunluk
+        function updateFog() {
+            const scheme = colorSchemes[colorScheme];
+            // Ortalama renk hesapladım
+            const avgR = (scheme.inner.r + scheme.mid.r + scheme.outer.r) / 3;
+            const avgG = (scheme.inner.g + scheme.mid.g + scheme.outer.g) / 3;
+            const avgB = (scheme.inner.b + scheme.mid.b + scheme.outer.b) / 3;
+            
+            const fogColor = new THREE.Color(avgR * 0.3, avgG * 0.3, avgB * 0.3);
+            scene.fog = new THREE.Fog(fogColor, 30, 100);
+        }
+
+        function generateGalaxy() {
+            const scheme = colorSchemes[colorScheme];
+            
+            for (let i = 0; i < particleCount; i++) {
+                const i3 = i * 3;
+                
+                // Spiral galaksi şekli
+                const radius = Math.random() * 25;
+                const spinAngle = radius * 0.5;
+                const branchAngle = (i % 3) * (Math.PI * 2 / 3);
+                
+                const randomX = Math.pow(Math.random(), 3) * (Math.random() < 0.5 ? 1 : -1) * 0.5;
+                const randomY = Math.pow(Math.random(), 3) * (Math.random() < 0.5 ? 1 : -1) * 0.5;
+                const randomZ = Math.pow(Math.random(), 3) * (Math.random() < 0.5 ? 1 : -1) * 0.5;
+
+                positions[i3] = Math.cos(branchAngle + spinAngle) * radius + randomX;
+                positions[i3 + 1] = randomY;
+                positions[i3 + 2] = Math.sin(branchAngle + spinAngle) * radius + randomZ;
+
+                // Geçişli renkler - merkez, orta, dış
+                const colorMix = radius / 25;
+                let r, g, b;
+                
+                if (colorMix < 0.5) {
+                    // İç → Orta geçiş
+                    const t = colorMix * 2;
+                    r = scheme.inner.r * (1 - t) + scheme.mid.r * t;
+                    g = scheme.inner.g * (1 - t) + scheme.mid.g * t;
+                    b = scheme.inner.b * (1 - t) + scheme.mid.b * t;
+                } else {
+                    // Orta → Dış geçiş
+                    const t = (colorMix - 0.5) * 2;
+                    r = scheme.mid.r * (1 - t) + scheme.outer.r * t;
+                    g = scheme.mid.g * (1 - t) + scheme.outer.g * t;
+                    b = scheme.mid.b * (1 - t) + scheme.outer.b * t;
+                }
+
+                colors[i3] = r;
+                colors[i3 + 1] = g;
+                colors[i3 + 2] = b;
+
+                // Boyutlar
+                sizes[i] = Math.random() * 3 + 0.5;
+            }
+            
+            // Renk adını güncelle
+            document.getElementById('color-name').textContent = scheme.name;
+            
+            // Sis rengini güncelle
+            updateFog();
+        }
+
+        generateGalaxy();
+
+        particles.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        particles.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        particles.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+        // Partiküler materyal
+        const particleMaterial = new THREE.PointsMaterial({
+            size: 0.5,
+            vertexColors: true,
+            blending: THREE.AdditiveBlending,
+            transparent: true,
+            opacity: 0.8,
+            sizeAttenuation: true
+        });
+
+        const particleSystem = new THREE.Points(particles, particleMaterial);
+        scene.add(particleSystem);
+
+        // Parçacık sayısını göster
+        document.getElementById('particle-count').textContent = particleCount.toLocaleString();
+        document.getElementById('loading').style.display = 'none';
+
+        // 360 derece mouse kontrolü
+        let isDragging = false;
+        let previousMouseX = 0;
+        let previousMouseY = 0;
+        let rotationVelocityX = 0;
+        let rotationVelocityY = 0;
+
+        document.addEventListener('mousedown', (event) => {
+            isDragging = true;
+            previousMouseX = event.clientX;
+            previousMouseY = event.clientY;
+        });
+
+        document.addEventListener('mousemove', (event) => {
+            if (isDragging) {
+                const deltaX = event.clientX - previousMouseX;
+                const deltaY = event.clientY - previousMouseY;
+                
+                rotationVelocityY = deltaX * 0.005;
+                rotationVelocityX = deltaY * 0.005;
+                
+                particleSystem.rotation.y += rotationVelocityY;
+                particleSystem.rotation.x += rotationVelocityX;
+                
+                previousMouseX = event.clientX;
+                previousMouseY = event.clientY;
+            }
+        });
+
+        document.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+
+        // Kontroller
+        let rotationSpeed = 0.5;
+        
+        document.getElementById('speed-slider').addEventListener('input', (e) => {
+            rotationSpeed = e.target.value / 100;
+        });
+
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            camera.position.set(0, 0, 50);
+            particleSystem.rotation.set(0, 0, 0);
+            rotationVelocityX = 0;
+            rotationVelocityY = 0;
+        });
+
+        document.getElementById('color-btn').addEventListener('click', () => {
+            colorScheme = (colorScheme + 1) % colorSchemes.length;
+            generateGalaxy();
+            particles.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        });
+
+        // Animasyon döngüsü
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Galaksinin kendi ekseninde dönüşü (%20 hız)
+            particleSystem.rotation.y += 0.002;
+
+            // Otomatik rotasyon (hız slider'ı ile kontrol edilebilir)
+            if (!isDragging) {
+                particleSystem.rotation.y += 0.001 * rotationSpeed;
+
+                // Momentum efekti
+                rotationVelocityX *= 0.95;
+                rotationVelocityY *= 0.95;
+
+                particleSystem.rotation.x += rotationVelocityX * 0.1;
+                particleSystem.rotation.y += rotationVelocityY * 0.1;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // Responsive tasarım
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Scroll ile zoom
+        window.addEventListener('wheel', (event) => {
+            camera.position.z += event.deltaY * 0.01;
+            camera.position.z = Math.max(10, Math.min(100, camera.position.z));
+        });
+    </script>
+</body>
+</html>
+
